@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f182a">
+<title>几何 · Geometry</title>
+<style>
+html,body{height:100%;margin:0;background:#181421;color:#fff2e4;font:16px system-ui,sans-serif}
+[hidden]{display:none!important}.boot{min-height:100%;display:grid;place-content:center;padding:0 1rem;box-sizing:border-box;text-align:center}
+.boot p{font-size:1.35rem}.boot progress{width:min(20rem,84vw);height:1rem;accent-color:#8cdfba}.boot output{display:block;margin-top:.55rem}.boot button{margin:1rem auto;padding:.6rem 1rem;background:#8cdfba;border:none;border-radius:.6rem;color:#131e22;font:inherit}
+</style>
+<link rel="icon" href="data:,">
+<div class="boot" id="boot">
+ <p>游戏加载中 <small>Loading</small></p>
+ <progress id="progress" max="100" value="0" aria-label="游戏加载进度"></progress>
+ <output id="progress-value">0%</output>
+ <div id="error" role="status" hidden></div><button id="retry" hidden>重试 / Retry</button>
+</div>
+<main id="app" hidden></main>
+<script type="module">
+const version='geometry-web-0.8.0';
+const assets=['index.html','ui.css?v=080','app.mjs?v=080','core.mjs?v=080','data.mjs?v=080','growth.mjs?v=080','combat.mjs?v=080','inspector.mjs?v=080','enemy-config.mjs?v=080','wave.mjs?v=080','hostiles.mjs?v=080'];
+const p=document.querySelector('#progress'),o=document.querySelector('#progress-value');
+const update=n=>{p.value=n;o.value=n+'%';};
+try {
+ if(!isSecureContext||!('serviceWorker' in navigator)||!('caches' in window))throw Error('请从 HTTPS 地址或本地 HTTP 服务器打开 / Open via HTTPS or the local server.');
+ const reg=await navigator.serviceWorker.register('./sw.js');
+ if(reg.active?.state!=='activated')await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('浏览器未能启动缓存 / Cache startup timed out')),9000);
+  function check(){
+    if(reg.active?.state==='activated'){clearTimeout(timer);resolve();return;}
+    for(const worker of [reg.installing,reg.waiting,reg.active])worker?.addEventListener('statechange',check,{once:true});
+  }
+  reg.addEventListener('updatefound',check,{once:true});check();
+ });
+ const root=new URL('./',location.href),cache=await caches.open(version);
+ const marker=new URL('__cache_complete__',root).href;
+ let finished=0;
+ for(const name of assets){
+  const uri=new URL(name,root).href;
+  if(!await cache.match(uri)){
+   const response=await fetch(uri,{cache:'no-store'});
+   if(!response.ok)throw Error(name+' · HTTP '+response.status);
+   await cache.put(uri,response);
+  }
+  update(Math.round(++finished/(assets.length+1)*100));
+ }
+ await cache.put(marker,new Response(version));
+ const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=new URL('ui.css?v=080',root).href;
+ const styled=new Promise((resolve,reject)=>{stylesheet.onload=resolve;stylesheet.onerror=()=>reject(Error('界面文件未能加载 / Styles could not load'));});
+ document.head.append(stylesheet);
+ const [{mount}]=await Promise.all([import('./app.mjs?v=080'),styled]);
+ mount(document.querySelector('#app'));
+ update(100);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ document.querySelector('#boot').hidden=true;document.querySelector('#app').hidden=false;
+} catch (e) {
+ const el=document.querySelector('#error');el.hidden=false;el.textContent=e.message||'加载失败 / Loading failed';
+ const btn=document.querySelector('#retry');btn.hidden=false;btn.onclick=()=>location.reload();
+}
+</script>
+</html>
